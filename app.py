@@ -28,20 +28,16 @@ S.setdefault("playing", False)
 
 is_ru = S["lang"] == "ru"
 
-
 def T(kk, rus):
     return rus if is_ru else kk
 
-
 def bname(k):
     return BLOCKS[k][1 if is_ru else 0]
-
 
 @st.cache_resource
 def load():
     train, test = pd.read_csv("data/train.csv"), pd.read_csv("data/test.csv")
     return train_model(train), test
-
 
 model, test = load()
 predict = lambda df: model.predict(scale(df))
@@ -56,26 +52,12 @@ st.markdown(
     [data-testid="stSidebar"] {
         display: none;
     }
-    .lang-pill-note {
-        font-size: 0.82rem;
-        color: #5a6772;
-        margin-bottom: 0.25rem;
-    }
     .rules-card {
         background: linear-gradient(135deg, #f4fbf6 0%, #eef7ff 100%);
         border: 1px solid #cce3d4;
         border-radius: 14px;
         padding: 14px 18px;
         margin-bottom: 12px;
-    }
-    .crop-badge {
-        display: inline-block;
-        background: #ffffff;
-        border: 1px solid #dbe6df;
-        border-radius: 10px;
-        padding: 6px 10px;
-        margin: 4px 6px 4px 0;
-        font-size: 0.9rem;
     }
     .farm-grid {
         display: grid;
@@ -181,7 +163,6 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# Компактный переключатель языка в правом верхнем углу
 hdr_left, hdr_right = st.columns([6.5, 1.5], vertical_alignment="center")
 with hdr_left:
     st.markdown(f"## 🌾 {T('Блок-ферма', 'Блок-ферма')}")
@@ -228,7 +209,6 @@ game_tab, batch_tab, check_tab = st.tabs(
 level_map = {lvl["id"]: lvl for lvl in LEVELS}
 
 with game_tab:
-    # Выбор уровня / обучающих примеров
     lvl_col, ex_col = st.columns([3, 2], vertical_alignment="bottom")
     with lvl_col:
         selected_id = st.selectbox(
@@ -264,14 +244,11 @@ with game_tab:
                 S.pop("last", None)
                 st.rerun()
 
-    st.info(
-        f"**{cur_lvl['title']['ru' if is_ru else 'kk']}** — {cur_lvl['desc']['ru' if is_ru else 'kk']}
+    lvl_title = cur_lvl["title"]["ru" if is_ru else "kk"]
+    lvl_desc = cur_lvl["desc"]["ru" if is_ru else "kk"]
+    lvl_tip = cur_lvl["tip"]["ru" if is_ru else "kk"]
+    st.info(f"**{lvl_title}** — {lvl_desc}\n\n💡 *{lvl_tip}*")
 
-"
-        f"💡 *{cur_lvl['tip']['ru' if is_ru else 'kk']}*"
-    )
-
-    # ИГРА ОТОБРАЖАЕТСЯ ПЕРВОЙ И КРУПНО В ОСНОВНОЙ ОБЛАСТИ
     board_col, ctrl_col = st.columns([1.35, 1.0], gap="large")
 
     with board_col:
@@ -312,59 +289,57 @@ with game_tab:
                 )
                 cells_html = ['<div class="farm-grid">']
                 for cell in cur_frame["cells"]:
-                    cls = ["farm-cell", cell["state"]]
+                    cls = ["farm-cell", cell["state"]] 
+                    cls_list = ["farm-cell", cell["state"]] 
                     if cell["has_drone"]:
-                        cls.append("has-drone")
+                        cls_list.append("has-drone")
                     if cell["has_drone"] and cur_frame["bad"]:
-                        cls.append("bad-flash")
+                        cls_list.append("bad-flash")
                     prog_txt = (
                         f"{min(cell['progress'], cell['needed'])}/{cell['needed']}"
                         if cell["state"] in ("growing", "ripe")
                         else T("Бос", "Пусто")
                     )
                     drone_html = '<span class="cell-drone">🚁</span>' if cell["has_drone"] else ""
+                    cls_str = " ".join(cls_list)
+                    idx_num = cell["index"]
+                    icon_ch = cell["icon"]
                     cells_html.append(
-                        f'<div class="{" ".join(cls)}">'
-                        f'<span class="cell-idx">#{cell["index"]}</span>'
-                        f"{drone_html}"
-                        f'<div class="cell-icon">{cell["icon"]}</div>'
-                        f'<div class="cell-bar">{prog_txt}</div>'
-                        f"</div>"
+                        f'<div class="{cls_str}"><span class="cell-idx">#{idx_num}</span>'
+                        f'{drone_html}<div class="cell-icon">{icon_ch}</div>'
+                        f'<div class="cell-bar">{prog_txt}</div></div>'
                     )
                 cells_html.append("</div>")
                 st.markdown("".join(cells_html), unsafe_allow_html=True)
-
                 cur_got = cur_frame["got"]
             else:
                 cur_got = got
         else:
-            # Стартовое крупное поле до запуска
             init_html = ['<div class="farm-grid">']
+            empty_lbl = T("Бос", "Пусто")
             for idx in range(16):
                 drone_cls = " has-drone" if idx == 0 else ""
                 drone_icon = '<span class="cell-drone">🚁</span>' if idx == 0 else ""
                 init_html.append(
-                    f'<div class="farm-cell empty{drone_cls}">'
-                    f'<span class="cell-idx">#{idx}</span>'
-                    f"{drone_icon}"
-                    f'<div class="cell-icon">⬛</div>'
-                    f'<div class="cell-bar">{T("Бос", "Пусто")}</div>'
-                    f"</div>"
+                    f'<div class="farm-cell empty{drone_cls}"><span class="cell-idx">#{idx}</span>'
+                    f'{drone_icon}<div class="cell-icon">⬛</div>'
+                    f'<div class="cell-bar">{empty_lbl}</div></div>'
                 )
             init_html.append("</div>")
             st.markdown("".join(init_html), unsafe_allow_html=True)
             cur_got = {"wheat": 0, "carrot": 0, "pumpkin": 0}
 
-        # Корзина урожая
         target = cur_lvl["target"]
-        st.markdown(f"####🧺 {T('Жиналған өнім (мақсатпен салыстыру)', 'Собранный урожай (сравнение с целью)')}")
+        basket_title = T('Жиналған өнім (мақсатпен салыстыру)', 'Собранный урожай (сравнение с целью)')
+        st.markdown(f"#### 🧺 {basket_title}")
         basket_html = ['<div class="basket-row">']
         for k, meta in CROPS.items():
             emoji = meta[0]
             cname = meta[2]["ru" if is_ru else "kk"]
             have_val = cur_got.get(k, 0)
             req_val = target.get(k, 0)
-            req_str = f" / {T('мақсат', 'цель')} ≥ {req_val}" if req_val > 0 else ""
+            goal_lbl = T("мақсат", "цель")
+            req_str = f" / {goal_lbl} ≥ {req_val}" if req_val > 0 else ""
             basket_html.append(f'<div class="basket-pill">{emoji} {cname}: {have_val}{req_str}</div>')
         basket_html.append("</div>")
         st.markdown("".join(basket_html), unsafe_allow_html=True)
@@ -384,12 +359,9 @@ with game_tab:
             df_row = pd.DataFrame([row])
             c = int(predict(df_row)[0])
             conf = float(model.predict_proba(scale(df_row)).max())
-            st.info(
-                f"{T('ЖИ бағасы', 'Оценка ИИ')}: **{CLASSES[c]}** ({conf:.0%})
-
-"
-                f"{T('Мұғалімге кеңес', 'Рекомендация учителю')}: {ADVICE[c]}"
-            )
+            ai_lbl = T("ЖИ бағасы", "Оценка ИИ")
+            adv_lbl = T("Мұғалімге кеңес", "Рекомендация учителю")
+            st.info(f"{ai_lbl}: **{CLASSES[c]}** ({conf:.0%})\n\n{adv_lbl}: {ADVICE[c]}")
 
     with ctrl_col:
         st.markdown(f"### 🧩 {T('Алгоритм құрастырушы', 'Конструктор алгоритма')}")
@@ -416,8 +388,7 @@ with game_tab:
                 lines.append("    " * depth + bname(b["k"]))
                 if b["body"]:
                     lines.append(render_prog(b["body"], depth + 1))
-            return "
-".join(lines)
+            return "\n".join(lines)
 
         st.code(render_prog(S["prog"]) or T("(бағдарлама бос)", "(программа пуста)"), language=None)
 
@@ -444,39 +415,39 @@ with game_tab:
 
     st.divider()
 
-    # Правила игры и условия по каждой культуре
-    st.markdown(f"### 📖 {T('Ойын ережелері және дақылдар шарттары', 'Правила игры и условия для каждой культуры')}")
+    rules_hdr = T("Ойын ережелері және дақылдар шарттары", "Правила игры и условия для каждой культуры")
+    st.markdown(f"### 📖 {rules_hdr}")
+    how_to_play = T(
+        "Дрон 4×4 өрісіндегі (0–15 ұяшық) блоктық бағдарлама бойынша қозғалады. Әрбір орындалған қадамда барлық өсіп тұрған өсімдіктің өсу мәні +1-ге артады. Мақсат — қажетті өнімді жинап, қате әрекеттерді (бос жерді суару/жинау, бос емес жерге қайта егу, піспеген өнімді жинау) азайту.",
+        "Дрон перемещается по полю 4×4 (клетки 0–15) согласно составленному алгоритму. На каждом шаге рост всех посаженных культур увеличивается на +1. Цель — собрать нужный урожай и избегать ошибочных действий (полив или сбор пустой клетки, посадка в занятую клетку, сбор несозревшего растения).",
+    )
+    logic_blocks_txt = T(
+        "«Қайтала ×4» ішкі блоктарды 4 рет орындайды. «Егер піссе» ағымдағы ұяшықтағы өсімдік піскенде ғана іске қосылады. «Егер бос болса» ұяшық бос болғанда ғана орындалады.",
+        "«Повторить ×4» выполняет вложенные блоки 4 раза. «Если созрело» срабатывает только тогда, когда культура в текущей клетке готова к сбору. «Если пусто» выполняется только в пустой клетке.",
+    )
+    play_lbl = T("Қалай ойнайды:", "Как играть:")
+    logic_lbl = T("Логикалық блоктар:", "Циклы и условия:")
     st.markdown(
-        f"""
-        <div class="rules-card">
-            <p><b>{T('Қалай ойнайды:', 'Как играть:')}</b>
-            {T(
-                'Дрон 4×4 өрісіндегі (0–15 ұяшық) блоктық бағдарлама бойынша қозғалады. Әрбір орындалған қадамда барлық өсіп тұрған өсімдіктің өсу мәні +1-ге артады. Мақсат — қажетті өнімді жинап, қате әрекеттерді (бос жерді суару/жинау, бос емес жерге қайта егу, піспеген өнімді жинау) азайту.',
-                'Дрон перемещается по полю 4×4 (клетки 0–15) согласно составленному алгоритму. На каждом шаге рост всех посаженных культур увеличивается на +1. Цель — собрать нужный урожай и избегать ошибочных действий (полив или сбор пустой клетки, посадка в занятую клетку, сбор несозревшего растения).'
-            )}</p>
-            <p><b>{T('Логикалық блоктар:', 'Циклы и условия:')}</b>
-            {T(
-                '«Қайтала ×4» ішкі блоктарды 4 рет орындайды. «Егер піссе» ағымдағы ұяшықтағы өсімдік піскенде ғана іске қосылады. «Егер бос болса» ұяшық бос болғанда ғана орындалады.',
-                '«Повторить ×4» выполняет вложенные блоки 4 раза. «Если созрело» срабатывает только тогда, когда культура в текущей клетке готова к сбору. «Если пусто» выполняется только в пустой клетке.'
-            )}</p>
-        </div>
-        """,
+        f'<div class="rules-card"><p><b>{play_lbl}</b> {how_to_play}</p>'
+        f'<p><b>{logic_lbl}</b> {logic_blocks_txt}</p></div>',
         unsafe_allow_html=True,
     )
 
     crop_cols = st.columns(3)
     for idx, (ckey, cmeta) in enumerate(CROPS.items()):
         emoji, req_growth, names, cond_txt = cmeta
+        cname = names["ru" if is_ru else "kk"]
+        c_cond = cond_txt["ru" if is_ru else "kk"]
+        thresh_lbl = T("Пісу шегі", "Порог созревания")
+        unit_lbl = T("өсу бірлігі", "ед. роста")
+        water_lbl = T("Суару әсері", "Эффект полива")
+        cond_lbl = T("Шарт", "Условие")
         with crop_cols[idx]:
             st.markdown(
-                f"**{emoji} {names['ru' if is_ru else 'kk']}**
-
-"
-                f"- {T('Пісу шегі', 'Порог созревания')}: **{req_growth}** {T('өсу бірлігі', 'ед. роста')}
-"
-                f"- {T('Суару әсері', 'Эффект полива')}: **+3** {T('өсу бірлігі', 'ед. роста')}
-"
-                f"- {T('Шарт', 'Условие')}: {cond_txt['ru' if is_ru else 'kk']}"
+                f"**{emoji} {cname}**\n\n"
+                f"- {thresh_lbl}: **{req_growth}** {unit_lbl}\n"
+                f"- {water_lbl}: **+3** {unit_lbl}\n"
+                f"- {cond_lbl}: {c_cond}"
             )
 
     if S["log"]:
@@ -528,7 +499,6 @@ with check_tab:
         )
     )
 
-# Шаговая анимация при включённом автовоспроизведении
 if S.get("playing") and "last" in S:
     _, _, _, frames = S["last"]
     if S["anim_idx"] < len(frames) - 1:
