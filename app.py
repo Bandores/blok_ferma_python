@@ -28,16 +28,20 @@ S.setdefault("playing", False)
 
 is_ru = S["lang"] == "ru"
 
+
 def T(kk, rus):
     return rus if is_ru else kk
 
+
 def bname(k):
     return BLOCKS[k][1 if is_ru else 0]
+
 
 @st.cache_resource
 def load():
     train, test = pd.read_csv("data/train.csv"), pd.read_csv("data/test.csv")
     return train_model(train), test
+
 
 model, test = load()
 predict = lambda df: model.predict(scale(df))
@@ -289,8 +293,7 @@ with game_tab:
                 )
                 cells_html = ['<div class="farm-grid">']
                 for cell in cur_frame["cells"]:
-                    cls = ["farm-cell", cell["state"]] 
-                    cls_list = ["farm-cell", cell["state"]] 
+                    cls_list = ["farm-cell", cell["state"]]
                     if cell["has_drone"]:
                         cls_list.append("has-drone")
                     if cell["has_drone"] and cur_frame["bad"]:
@@ -330,7 +333,7 @@ with game_tab:
             cur_got = {"wheat": 0, "carrot": 0, "pumpkin": 0}
 
         target = cur_lvl["target"]
-        basket_title = T('Жиналған өнім (мақсатпен салыстыру)', 'Собранный урожай (сравнение с целью)')
+        basket_title = T("Жиналған өнім (мақсатпен салыстыру)", "Собранный урожай (сравнение с целью)")
         st.markdown(f"#### 🧺 {basket_title}")
         basket_html = ['<div class="basket-row">']
         for k, meta in CROPS.items():

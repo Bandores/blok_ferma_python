@@ -11,7 +11,7 @@ CROPS = {
 
 FEATURES = ["blocks", "loop", "condition", "error_rate", "harvest"]
 
-BLOCKS = {  # id: (қазақша, по-русски)
+BLOCKS = {
     "right": ("Оңға", "Вправо"),
     "down": ("Төмен", "Вниз"),
     "wheat": ("Бидай егу", "Посадить пшеницу"),
@@ -184,24 +184,10 @@ def simulate(program, limit=300):
             "got": dict(got),
         })
 
-    def walk(items):
-        for b in items:
-            k = b["k"]
-            if k == "rep":
-                for _ in range(4):
-                    yield from walk(b["body"])
-            elif k == "ripe":
-                if ripe(field[pos]):
-                    yield from walk(b["body"])
-            elif k == "empty":
-                if field[pos] is None:
-                    yield from walk(b["body"])
-            else:
-                yield k
-
-    for k in walk(program):
+    def exec_step(k):
+        nonlocal pos, steps, bad
         if steps >= limit:
-            break
+            return False
         steps += 1
         is_bad = False
         c = field[pos]
@@ -237,6 +223,28 @@ def simulate(program, limit=300):
                 f[1] += 1
 
         snapshot(k, is_bad)
+        return True
+
+    def run_items(items):
+        for b in items:
+            if steps >= limit:
+                break
+            k = b["k"]
+            if k == "rep":
+                for _ in range(4):
+                    if steps >= limit:
+                        break
+                    run_items(b["body"])
+            elif k == "ripe":
+                if ripe(field[pos]):
+                    run_items(b["body"])
+            elif k == "empty":
+                if field[pos] is None:
+                    run_items(b["body"])
+            else:
+                exec_step(k)
+
+    run_items(program)
 
     used = [b["k"] for b in flat(program)]
     row = {
