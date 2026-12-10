@@ -2,27 +2,25 @@ import time
 import pandas as pd
 import streamlit as st
 from core import (
-    BLOCKS,
+    ACTION_NAMES,
     CROPS,
-    CONTAINERS,
     FEATURES,
     LEVELS,
-    block,
+    CodeSyntaxOrRuntimeError,
     check_target,
-    flat,
     rubric,
     scale,
-    simulate,
+    simulate_python,
     train_model,
 )
 
-st.set_page_config(page_title="Блок-ферма", page_icon="🌾", layout="wide")
+st.set_page_config(page_title="Блок-ферма Python", page_icon="🌾", layout="wide")
 
 S = st.session_state
 S.setdefault("lang", "ru")
-S.setdefault("prog", [])
-S.setdefault("log", [])
 S.setdefault("level_id", LEVELS[0]["id"])
+S.setdefault("code_text", LEVELS[0]["starter_code"])
+S.setdefault("log", [])
 S.setdefault("anim_idx", 0)
 S.setdefault("playing", False)
 
@@ -33,8 +31,10 @@ def T(kk, rus):
     return rus if is_ru else kk
 
 
-def bname(k):
-    return BLOCKS[k][1 if is_ru else 0]
+def act_name(k):
+    if k in ACTION_NAMES:
+        return ACTION_NAMES[k][1 if is_ru else 0]
+    return str(k)
 
 
 @st.cache_resource
@@ -55,6 +55,11 @@ st.markdown(
     }
     [data-testid="stSidebar"] {
         display: none;
+    }
+    textarea {
+        font-family: "JetBrains Mono", "Fira Code", "Consolas", monospace !important;
+        font-size: 0.96rem !important;
+        line-height: 1.45 !important;
     }
     .rules-card {
         background: linear-gradient(135deg, #f4fbf6 0%, #eef7ff 100%);
@@ -82,9 +87,6 @@ st.markdown(
         box-shadow: 0 3px 8px rgba(24, 52, 34, 0.08);
         transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
         user-select: none;
-    }
-    .farm-cell:hover {
-        transform: translateY(-2px);
     }
     .farm-cell.empty {
         background: linear-gradient(160deg, #6e5239 0%, #573f2a 100%);
@@ -169,7 +171,7 @@ st.markdown(
 
 hdr_left, hdr_right = st.columns([6.5, 1.5], vertical_alignment="center")
 with hdr_left:
-    st.markdown(f"## 🌾 {T('Блок-ферма', 'Блок-ферма')}")
+    st.markdown("## 🌾 Код-ферма (Python)")
 with hdr_right:
     choice = st.segmented_control(
         label=T("Тіл", "Язык"),
@@ -190,21 +192,21 @@ CLASSES = T(
 ADVICE = T(
     [
         "Бағдарламаны қадамдап талдатып, қысқа алгоритм тапсырмасын беру.",
-        "Қайталанатын командаларды циклмен қысқартуды тапсыру.",
-        "Пісуді тексеретін шартты тапсырма беру.",
-        "Күрделірек мақсат қою: аз блокпен көп өнім.",
+        "Қайталанатын командаларды for циклімен қысқартуды тапсыру.",
+        "is_ripe() және is_empty() шарттарын қолдануды тапсыру.",
+        "Күрделірек мақсат қою: аз жол кодпен көп өнім.",
     ],
     [
-        "Разобрать программу по шагам и дать короткое задание на алгоритм.",
-        "Предложить сократить повторы циклом.",
-        "Дать задание с проверкой созревания.",
-        "Усложнить цель: больше урожая меньшим числом блоков.",
+        "Разобрать код по шагам и дать короткое задание на алгоритм.",
+        "Предложить сократить повторы с помощью цикла for.",
+        "Дать задание с проверкой условий is_ripe() и is_empty().",
+        "Усложнить цель: больше урожая меньшим числом строк кода.",
     ],
 )
 
 game_tab, batch_tab, check_tab = st.tabs(
     [
-        T("🎮 Ойын және деңгейлер", "🎮 Игра и уровни"),
+        T("🎮 Ойын және Python редакторы", "🎮 Игра и редактор Python"),
         T("📂 Файл жүктеу", "📂 Загрузка файла"),
         T("🤖 Модельді тексеру", "🤖 Проверка модели"),
     ]
@@ -221,39 +223,34 @@ with game_tab:
             index=[lvl["id"] for lvl in LEVELS].index(S["level_id"]) if S["level_id"] in level_map else 0,
             format_func=lambda lid: level_map[lid]["title"]["ru" if is_ru else "kk"],
         )
-        S["level_id"] = selected_id
+        if selected_id != S["level_id"]:
+            S["level_id"] = selected_id
+            S["code_text"] = level_map[selected_id]["starter_code"]
+            S["playing"] = False
+            S["anim_idx"] = 0
+            S.pop("last", None)
+            S.pop("code_err", None)
+            st.rerun()
 
     cur_lvl = level_map[S["level_id"]]
     with ex_col:
-        if cur_lvl["example_prog"] is not None:
-            if st.button(
-                T("✨ Мысал бағдарламаны жүктеу", "✨ Загрузить пример программы"),
-                use_container_width=True,
-            ):
-                S["prog"] = [
-                    {
-                        "k": item["k"],
-                        "body": [
-                            {
-                                "k": sub["k"],
-                                "body": [{"k": s2["k"], "body": []} for s2 in sub.get("body", [])],
-                            }
-                            for sub in item.get("body", [])
-                        ],
-                    }
-                    for item in cur_lvl["example_prog"]
-                ]
-                S["playing"] = False
-                S["anim_idx"] = 0
-                S.pop("last", None)
-                st.rerun()
+        if st.button(
+            T("✨ Деңгей үлгісін қалпына келтіру", "✨ Загрузить шаблон / пример кода"),
+            width="stretch",
+        ):
+            S["code_text"] = cur_lvl["starter_code"]
+            S["playing"] = False
+            S["anim_idx"] = 0
+            S.pop("last", None)
+            S.pop("code_err", None)
+            st.rerun()
 
     lvl_title = cur_lvl["title"]["ru" if is_ru else "kk"]
     lvl_desc = cur_lvl["desc"]["ru" if is_ru else "kk"]
     lvl_tip = cur_lvl["tip"]["ru" if is_ru else "kk"]
     st.info(f"**{lvl_title}** — {lvl_desc}\n\n💡 *{lvl_tip}*")
 
-    board_col, ctrl_col = st.columns([1.35, 1.0], gap="large")
+    board_col, code_col = st.columns([1.25, 1.15], gap="large")
 
     with board_col:
         st.markdown(f"### 🗺️ {T('Ферма алаңы (4×4)', 'Поле фермы (4×4)')}")
@@ -264,13 +261,13 @@ with game_tab:
             S["anim_idx"] = min(max(0, S["anim_idx"]), max_idx)
 
             step_ctrl1, step_ctrl2, step_ctrl3 = st.columns([1, 1, 2])
-            if step_ctrl1.button(T("⏮ Басы", "⏮ Начало"), use_container_width=True):
+            if step_ctrl1.button(T("⏮ Басы", "⏮ Начало"), width="stretch"):
                 S["anim_idx"] = 0
                 S["playing"] = False
                 st.rerun()
             if step_ctrl2.button(
                 T("⏸ Тоқтату", "⏸ Пауза") if S["playing"] else T("🎞 Анимация", "🎞 Анимация"),
-                use_container_width=True,
+                width="stretch",
             ):
                 S["playing"] = not S["playing"]
                 st.rerun()
@@ -285,7 +282,7 @@ with game_tab:
 
             cur_frame = frames[S["anim_idx"]] if frames else None
             if cur_frame:
-                act_label = bname(cur_frame["action"]) if cur_frame["action"] in BLOCKS else str(cur_frame["action"])
+                act_label = act_name(cur_frame["action"])
                 bad_tag = T(" · ⚠️ Қате әрекет", " · ⚠️ Ошибочное действие") if cur_frame["bad"] else ""
                 st.caption(
                     f"{T('Қадам', 'Шаг')}: **{cur_frame['step']} / {len(frames)}** · "
@@ -354,8 +351,8 @@ with game_tab:
             else:
                 st.warning(
                     T(
-                        "Мақсат әлі толық орындалған жоқ. Командаларды толықтырып, қайта іске қосыңыз.",
-                        "Цель уровня ещё не достигнута. Доработайте программу и запустите снова.",
+                        "Мақсат әлі толық орындалған жоқ. Кодты толықтырып, қайта іске қосыңыз.",
+                        "Цель уровня ещё не достигнута. Доработайте код и запустите снова.",
                     )
                 )
 
@@ -366,73 +363,70 @@ with game_tab:
             adv_lbl = T("Мұғалімге кеңес", "Рекомендация учителю")
             st.info(f"{ai_lbl}: **{CLASSES[c]}** ({conf:.0%})\n\n{adv_lbl}: {ADVICE[c]}")
 
-    with ctrl_col:
-        st.markdown(f"### 🧩 {T('Алгоритм құрастырушы', 'Конструктор алгоритма')}")
-        boxes = [b for b in flat(S["prog"]) if b["k"] in CONTAINERS]
-        where = st.selectbox(
-            T("Қайда қосу", "Куда добавить блок"),
-            range(len(boxes) + 1),
-            format_func=lambda i: T("Негізгі бағдарлама", "Основная программа")
-            if i == 0
-            else f"{i}. {bname(boxes[i - 1]['k'])}",
+    with code_col:
+        st.markdown(f"### 💻 {T('Python код редакторы', 'Редактор кода Python')}")
+        st.caption(
+            T(
+                "Командалар: right(), down(), plant('wheat'|'carrot'|'pumpkin'), water(), harvest(), is_ripe(), is_empty()",
+                "Команды: right(), down(), plant('wheat'|'carrot'|'pumpkin'), water(), harvest(), is_ripe(), is_empty()",
+            )
         )
+        code_val = st.text_area(
+            label="Python code",
+            value=S["code_text"],
+            height=340,
+            label_visibility="collapsed",
+        )
+        S["code_text"] = code_val
 
-        btn_cols = st.columns(2)
-        for i, k in enumerate(BLOCKS):
-            if btn_cols[i % 2].button(bname(k), key=f"blk_{k}", use_container_width=True):
-                target_list = S["prog"] if where == 0 else boxes[where - 1]["body"]
-                target_list.append(block(k))
-                S["playing"] = False
-                st.rerun()
-
-        def render_prog(items, depth=0):
-            lines = []
-            for b in items:
-                lines.append("    " * depth + bname(b["k"]))
-                if b["body"]:
-                    lines.append(render_prog(b["body"], depth + 1))
-            return "\n".join(lines)
-
-        st.code(render_prog(S["prog"]) or T("(бағдарлама бос)", "(программа пуста)"), language=None)
+        if "code_err" in S:
+            st.error(S["code_err"])
 
         act1, act2 = st.columns(2)
-        if act1.button(T("🗑️ Тазалау", "🗑️ Очистить"), use_container_width=True):
-            S["prog"] = []
+        if act1.button(T("🗑️ Тазалау", "🗑️ Очистить"), width="stretch"):
+            S["code_text"] = ""
             S["playing"] = False
             S["anim_idx"] = 0
             S.pop("last", None)
+            S.pop("code_err", None)
             st.rerun()
 
         if act2.button(
-            T("▶ Іске қосу", "▶ Запустить"),
+            T("▶ Іске қосу", "▶ Запустить код"),
             type="primary",
-            disabled=not S["prog"],
-            use_container_width=True,
+            disabled=not S["code_text"].strip(),
+            width="stretch",
         ):
-            row, view, got, frames = simulate(S["prog"])
-            S["last"] = (row, view, got, frames)
-            S["log"].append(row)
-            S["anim_idx"] = 0
-            S["playing"] = len(frames) > 1
-            st.rerun()
+            try:
+                row, view, got, frames = simulate_python(S["code_text"])
+                S.pop("code_err", None)
+                S["last"] = (row, view, got, frames)
+                S["log"].append(row)
+                S["anim_idx"] = 0
+                S["playing"] = len(frames) > 1
+                st.rerun()
+            except CodeSyntaxOrRuntimeError as err:
+                S["code_err"] = str(err)
+                S["playing"] = False
+                st.rerun()
 
     st.divider()
 
-    rules_hdr = T("Ойын ережелері және дақылдар шарттары", "Правила игры и условия для каждой культуры")
+    rules_hdr = T("Ойын ережелері және Python командалары", "Правила игры и команды Python")
     st.markdown(f"### 📖 {rules_hdr}")
     how_to_play = T(
-        "Дрон 4×4 өрісіндегі (0–15 ұяшық) блоктық бағдарлама бойынша қозғалады. Әрбір орындалған қадамда барлық өсіп тұрған өсімдіктің өсу мәні +1-ге артады. Мақсат — қажетті өнімді жинап, қате әрекеттерді (бос жерді суару/жинау, бос емес жерге қайта егу, піспеген өнімді жинау) азайту.",
-        "Дрон перемещается по полю 4×4 (клетки 0–15) согласно составленному алгоритму. На каждом шаге рост всех посаженных культур увеличивается на +1. Цель — собрать нужный урожай и избегать ошибочных действий (полив или сбор пустой клетки, посадка в занятую клетку, сбор несозревшего растения).",
+        "Дрон 4×4 өрісінде (0–15 ұяшық) жазылған Python бағдарламасын орындайды. Әрбір әрекет қадамында барлық отырғызылған өсімдіктің өсу мәні +1-ге артады. Бос ұяшықты суару/жинау немесе піспеген өнімді жинау қате ретінде есептеледі.",
+        "Дрон выполняет ваш код на Python на поле 4×4 (клетки 0–15). На каждом шаге действия рост всех посаженных культур увеличивается на +1. Полив или сбор пустой клетки, повторная посадка в занятую клетку и сбор несозревшего растения считаются ошибками.",
     )
-    logic_blocks_txt = T(
-        "«Қайтала ×4» ішкі блоктарды 4 рет орындайды. «Егер піссе» ағымдағы ұяшықтағы өсімдік піскенде ғана іске қосылады. «Егер бос болса» ұяшық бос болғанда ғана орындалады.",
-        "«Повторить ×4» выполняет вложенные блоки 4 раза. «Если созрело» срабатывает только тогда, когда культура в текущей клетке готова к сбору. «Если пусто» выполняется только в пустой клетке.",
+    syntax_txt = T(
+        "Циклдер үшін `for i in range(4):`, шарттар үшін `if is_empty():` және `if is_ripe():` қолданыңыз. Python тіліндегідей 4 бос орындық шегіністі (отступ) сақтаңыз.",
+        "Для повторов используйте `for i in range(4):`, для проверок — `if is_empty():` и `if is_ripe():`. Соблюдайте стандартные отступы Python (4 пробела).",
     )
     play_lbl = T("Қалай ойнайды:", "Как играть:")
-    logic_lbl = T("Логикалық блоктар:", "Циклы и условия:")
+    syn_lbl = T("Синтаксис:", "Синтаксис Python:")
     st.markdown(
         f'<div class="rules-card"><p><b>{play_lbl}</b> {how_to_play}</p>'
-        f'<p><b>{logic_lbl}</b> {logic_blocks_txt}</p></div>',
+        f'<p><b>{syn_lbl}</b> {syntax_txt}</p></div>',
         unsafe_allow_html=True,
     )
 
@@ -447,7 +441,7 @@ with game_tab:
         cond_lbl = T("Шарт", "Условие")
         with crop_cols[idx]:
             st.markdown(
-                f"**{emoji} {cname}**\n\n"
+                f"**{emoji} {cname}** (`plant('{ckey}')`)\n\n"
                 f"- {thresh_lbl}: **{req_growth}** {unit_lbl}\n"
                 f"- {water_lbl}: **+3** {unit_lbl}\n"
                 f"- {cond_lbl}: {c_cond}"
@@ -456,12 +450,12 @@ with game_tab:
     if S["log"]:
         st.markdown(f"### 📊 {T('Іске қосу журналы', 'Журнал запусков')}")
         log_df = pd.DataFrame(S["log"])
-        st.dataframe(log_df, use_container_width=True)
+        st.dataframe(log_df, width="stretch")
         st.download_button(
             T("CSV жүктеу", "Скачать CSV"),
             log_df.to_csv(index=False),
             "log.csv",
-            use_container_width=False,
+            width="content",
         )
 
 with batch_tab:
@@ -474,7 +468,7 @@ with batch_tab:
             AI=[CLASSES[i] for i in pred],
             rubric=[CLASSES[rubric(r)] for r in df.to_dict("records")],
         )
-        st.dataframe(out, use_container_width=True)
+        st.dataframe(out, width="stretch")
         st.bar_chart(out["AI"].value_counts())
     else:
         st.error(T("Бағандар жетіспейді немесе бос мәндер бар.", "Не хватает колонок или есть пустые значения."))
@@ -491,10 +485,10 @@ with check_tab:
             test.label.map(dict(enumerate(CLASSES))),
             pd.Series(pred, index=test.index).map(dict(enumerate(CLASSES))),
         ),
-        use_container_width=True,
+        width="stretch",
     )
     st.write(T("Қате болжамдар", "Ошибочные прогнозы"))
-    st.dataframe(test.assign(AI=pred)[pred != test.label], use_container_width=True)
+    st.dataframe(test.assign(AI=pred)[pred != test.label], width="stretch")
     st.caption(
         T(
             "Деректер синтетикалық (8% шу). Нақты оқушыларда тексерілмеген, қорытындыны мұғалім растауы керек.",
